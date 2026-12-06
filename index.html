@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>焊接多物理场监测与控制系统</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div class="brand-text">
+        <h1>焊接多物理场监测与控制系统</h1>
+        <p>电 · 热 · 力 · 冶金 多物理场耦合实时监测</p>
+      </div>
+    </div>
+    <div class="topbar-tools">
+      <div class="chip" id="chipSource" title="当前数据源"><i class="dot"></i><span id="sourceLabel">模拟数据源</span></div>
+      <div class="chip" id="chipState"><i class="dot"></i><span id="stateLabel">运行正常</span></div>
+      <div class="clock" id="clock">--:--:--</div>
+      <button class="btn" id="btnPause" type="button">暂停</button>
+      <button class="btn" id="btnThreshold" type="button">阈值设置</button>
+      <button class="btn" id="btnExport" type="button">导出 CSV</button>
+      <button class="btn" id="btnSource" type="button">数据源</button>
+    </div>
+  </header>
+
+  <div class="alarm-bar" id="alarmBar" hidden></div>
+
+  <main class="grid">
+
+    <!-- 实时热输入 -->
+    <section class="card heat" aria-label="实时热输入">
+      <div class="card-title"><span>实时热输入</span><em id="heatState">正常</em></div>
+      <div class="card-body heat-body">
+        <div class="heat-value"><span id="heatNum">21.0</span><small>kJ/cm</small></div>
+        <div class="heat-meter" title="量程 0 ~ 40 kJ/cm">
+          <div class="heat-meter-fill" id="heatFill"></div>
+          <i class="heat-meter-mark" id="heatMark"></i>
+        </div>
+        <div class="heat-meta">
+          <div><span>线能量公式</span><b>E = η·U·I / v₁</b></div>
+          <div><span>热效率 η</span><b id="etaVal">0.95</b></div>
+          <div><span>电弧功率</span><b id="powerVal">-- kW</b></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- T8/5 同心圆仪表 -->
+    <section class="card gauges" aria-label="T8/5 冷却时间监测与仿真">
+      <div class="gauges-row" id="gaugesRow">
+        <div class="gauge" id="gaugeMonitor"></div>
+        <div class="gauge" id="gaugeHaz"></div>
+        <div class="gauge" id="gaugeWm"></div>
+      </div>
+      <div class="gauges-legend">
+        <span><i class="lg win"></i>合格区间（上下限之间）</span>
+        <span><i class="lg val"></i>当前 T8/5</span>
+        <span>刻度范围 0 ~ 12 s</span>
+      </div>
+    </section>
+
+    <!-- 实时焊接参数 -->
+    <section class="params" aria-label="实时焊接参数">
+      <div class="param"><span>电流</span><b><i id="pCurrent">--</i><small>A</small></b></div>
+      <div class="param"><span>电压</span><b><i id="pVoltage">--</i><small>V</small></b></div>
+      <div class="param"><span>焊速1</span><b><i id="pSpeed1">--</i><small>mm/s</small></b></div>
+      <div class="param"><span>焊速2</span><b><i id="pSpeed2">--</i><small>mm/s</small></b></div>
+      <div class="param"><span>送丝速度</span><b><i id="pWire">--</i><small>mm/s</small></b></div>
+    </section>
+
+    <!-- 熔池监控 -->
+    <section class="card pool" aria-label="熔池监控">
+      <div class="card-title"><span>熔池监控</span><em id="poolInfo">熔宽 -- mm · 熔深 -- mm</em></div>
+      <div class="card-body pool-body">
+        <figure class="viewport">
+          <canvas id="cvCamera"></canvas>
+          <figcaption>熔池相机画面（俯视）</figcaption>
+        </figure>
+        <figure class="viewport">
+          <canvas id="cvSection"></canvas>
+          <figcaption>实时仿真画面（横剖面）</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 轨迹监控 -->
+    <section class="card track" aria-label="轨迹监控">
+      <div class="card-title"><span>轨迹监控</span><em id="trackInfo">横向偏差 -- mm · 纵向偏差 -- mm</em></div>
+      <div class="card-body"><canvas id="cvTrack"></canvas></div>
+    </section>
+
+    <!-- 热影响区性能预测 -->
+    <section class="card radar" aria-label="热影响区性能预测">
+      <div class="card-title"><span>热影响区性能预测</span><em id="radarInfo">基于仿真 HAZ T8/5</em></div>
+      <div class="card-body"><canvas id="cvRadar"></canvas></div>
+    </section>
+
+    <!-- 电流电压历史数据 -->
+    <section class="card history" aria-label="电流电压历史数据">
+      <div class="card-title"><span>电流电压历史数据</span><em id="histInfo">0 条</em></div>
+      <div class="card-body history-body">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>电流<small>A</small></th>
+              <th>电压<small>V</small></th>
+              <th>焊速<small>mm/s</small></th>
+              <th>热输入<small>kJ/cm</small></th>
+            </tr>
+          </thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- 阈值设置 -->
+<dialog class="dlg" id="dlgThreshold">
+  <form id="formThreshold" novalidate>
+    <h2>T8/5 阈值设置</h2>
+    <table class="dlg-table">
+      <thead><tr><th>监测对象</th><th>下限 /s</th><th>上限 /s</th></tr></thead>
+      <tbody>
+        <tr><td>监测 T8/5</td><td><input type="number" step="0.1" min="0" max="12" id="thMonitorLow"></td><td><input type="number" step="0.1" min="0" max="12" id="thMonitorHigh"></td></tr>
+        <tr><td>仿真 HAZ T8/5</td><td><input type="number" step="0.1" min="0" max="12" id="thHazLow"></td><td><input type="number" step="0.1" min="0" max="12" id="thHazHigh"></td></tr>
+        <tr><td>仿真 WM T8/5</td><td><input type="number" step="0.1" min="0" max="12" id="thWmLow"></td><td><input type="number" step="0.1" min="0" max="12" id="thWmHigh"></td></tr>
+      </tbody>
+    </table>
+    <p class="hint" id="thHint">合格区间为下限 ≤ T8/5 ≤ 上限，量程 0 ~ 12 s。</p>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" id="thReset">恢复默认</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>取消</button>
+      <button type="submit" class="btn primary">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 数据源设置 -->
+<dialog class="dlg" id="dlgSource">
+  <form id="formSource" novalidate>
+    <h2>数据源设置</h2>
+    <label class="radio"><input type="radio" name="src" value="mock" checked> 内置模拟数据源（演示用，按物理模型实时计算）</label>
+    <label class="radio"><input type="radio" name="src" value="ws"> WebSocket 实时数据（对接采集/仿真程序）</label>
+    <input type="text" id="wsUrl" class="text" placeholder="ws://192.168.1.10:9000/weld" autocomplete="off">
+    <p class="hint">实时数据以 JSON 帧推送，字段说明见 README.md；缺失字段由页面内物理模型补算。</p>
+    <div class="dlg-actions">
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close>取消</button>
+      <button type="submit" class="btn primary">应用</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="js/config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/model.js"></script>
+<script src="js/datasource.js"></script>
+<script src="js/gauge.js"></script>
+<script src="js/pool.js"></script>
+<script src="js/track.js"></script>
+<script src="js/radar.js"></script>
+<script src="js/history.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
